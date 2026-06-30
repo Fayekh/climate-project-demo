@@ -1,65 +1,88 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState, useEffect } from "react";
+import Header from "./components/Header";
+import GridChart from "./components/GridChart";
+import StandardNode from "./components/StandardNode";
+import CarbonAwareNode from "./components/CarbonAwareNode";
+import CodeProfiler from "./components/CodeProfiler"; // <-- IMPORT HERE
+import { gridData } from "./data/gridData";
+
+export default function Dashboard() {
+  // ... (Keep all your existing state and useEffect logic exactly as it is) ...
+  const [currentHour, setCurrentHour] = useState(18); 
+  const [standardLogs, setStandardLogs] = useState<{ id: number; hour: number; co2: number }[]>([]);
+  const [middlewareQueue, setMiddlewareQueue] = useState<{ id: number; addedAt: number }[]>([]);
+  const [middlewareLogs, setMiddlewareLogs] = useState<{ id: number; hour: number; co2: number }[]>([]);
+  
+  const currentGrid = gridData[currentHour];
+  const isPeak = currentGrid.intensity > 70;
+  const isGreen = currentGrid.intensity <= 40;
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentHour((prev) => (prev + 1) % 24);
+    }, 1500);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (isGreen && middlewareQueue.length > 0) {
+      const processed = middlewareQueue.map((task) => ({
+        id: task.id,
+        hour: currentHour,
+        co2: currentGrid.intensity,
+      }));
+      setMiddlewareLogs((prev) => [...processed, ...prev]);
+      setMiddlewareQueue([]); 
+    }
+  }, [currentHour, isGreen, middlewareQueue, currentGrid.intensity]);
+
+  const handleStandardTrigger = () => {
+    setStandardLogs((prev) => [{ id: Date.now(), hour: currentHour, co2: currentGrid.intensity }, ...prev]);
+  };
+
+  const handleMiddlewareTrigger = () => {
+    if (isGreen) {
+      setMiddlewareLogs((prev) => [{ id: Date.now(), hour: currentHour, co2: currentGrid.intensity }, ...prev]);
+    } else {
+      setMiddlewareQueue((prev) => [...prev, { id: Date.now(), addedAt: currentHour }]);
+    }
+  };
+
+  const handleForceTrigger = () => {
+    setMiddlewareLogs((prev) => [{ 
+      id: Date.now(), 
+      hour: currentHour, 
+      co2: currentGrid.intensity, 
+      isForced: true // This flags it as an emergency in the UI
+    }, ...prev]);
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="min-h-screen bg-[#020617] text-slate-200 p-6 sm:p-10 font-sans selection:bg-cyan-500/30">
+      <Header />
+      
+      <div className="max-w-7xl mx-auto">
+        <div className="grid lg:grid-cols-2 gap-8">
+          {/* Full width chart */}
+          <div className="col-span-1 lg:col-span-2">
+            <GridChart currentHour={currentHour} isPeak={isPeak} isGreen={isGreen} />
+          </div>
+          
+          {/* The two comparison columns */}
+          <StandardNode onTrigger={handleStandardTrigger} logs={standardLogs} />
+          <CarbonAwareNode 
+            onTrigger={handleMiddlewareTrigger} 
+            onForceTrigger={handleForceTrigger} 
+            logs={middlewareLogs} 
+            queue={middlewareQueue} 
+          />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+
+        {/* ADD THE PROFILER HERE AT THE BOTTOM */}
+        <CodeProfiler />
+      </div>
+    </main>
   );
 }
